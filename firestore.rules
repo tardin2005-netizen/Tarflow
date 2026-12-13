@@ -117,6 +117,70 @@ service cloud.firestore {
       allow get: if isOwner(resource.data.userId);
     }
 
+    // --- Private investment intelligence ---
+    match /users/{userId}/investmentWatchlist/{entryId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && incoming().keys().hasOnly(['symbol','market','status'])
+        && incoming().symbol is string
+        && incoming().market in ['BR','US','CRYPTO']
+        && incoming().status in ['watch','review']
+        && ((incoming().market == 'BR' && incoming().symbol.matches('^[A-Z]{4}[0-9]{1,2}
+    match /users/{userId} {
+      function isValidProfile(data) {
+        return data.userId == userId &&
+               data.name is string && data.name.size() <= 200;
+      }
+
+      allow create: if isOwner(userId) && isValidProfile(incoming());
+      allow update: if isOwner(userId) && isValidProfile(incoming()) &&
+                      incoming().diff(existing()).affectedKeys().hasOnly([
+                        'name', 'age', 'salary', 'area', 'achievements',
+                        'referralCount', 'averageIncome', 'profession',
+                        'avatar', 'email', 'streak', 'lastActive', 'isPublic',
+                        'plannerPhone', 'plannerStep', 'riskProfile', 'supermarketLimit'
+                      ]);
+      allow read: if isOwner(userId);
+    }
+  }
+}
+))
+            || (incoming().market == 'US' && incoming().symbol.matches('^[A-Z][A-Z.\\-]{0,9}
+    match /users/{userId} {
+      function isValidProfile(data) {
+        return data.userId == userId &&
+               data.name is string && data.name.size() <= 200;
+      }
+
+      allow create: if isOwner(userId) && isValidProfile(incoming());
+      allow update: if isOwner(userId) && isValidProfile(incoming()) &&
+                      incoming().diff(existing()).affectedKeys().hasOnly([
+                        'name', 'age', 'salary', 'area', 'achievements',
+                        'referralCount', 'averageIncome', 'profession',
+                        'avatar', 'email', 'streak', 'lastActive', 'isPublic',
+                        'plannerPhone', 'plannerStep', 'riskProfile', 'supermarketLimit'
+                      ]);
+      allow read: if isOwner(userId);
+    }
+  }
+}
+))
+            || (incoming().market == 'CRYPTO' && incoming().symbol == 'BTC'))
+        && entryId == incoming().market + '_' + incoming().symbol;
+    }
+    match /users/{userId}/investmentReports/{reportId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && incoming().keys().hasOnly(['version','type','asOf','summary','limitations','assets','sources'])
+        && incoming().version == 1
+        && incoming().type in ['daily','weekly','monthly']
+        && incoming().asOf is string && incoming().asOf.size() <= 30
+        && incoming().summary is string && incoming().summary.size() <= 12000
+        && incoming().limitations is string && incoming().limitations.size() <= 5000
+        && incoming().assets is list && incoming().assets.size() <= 40
+        && incoming().sources is list && incoming().sources.size() > 0 && incoming().sources.size() <= 30;
+    }
+
     // --- Users ---
     match /users/{userId} {
       function isValidProfile(data) {
