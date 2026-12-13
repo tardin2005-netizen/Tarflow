@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {parseReport,validSymbol,monthlyCdi,positionCost} from "../src/lib/investmentIntelligence.mjs";
+const sample=()=>({version:1,type:"daily",asOf:"2026-01-01T12:00:00Z",summary:"Exemplo",limitations:"Dados fictícios de teste",assets:[],sources:[{title:"Fonte exemplo",url:"https://example.com",date:"2026-01-01"}]});
+test("validates ticker and market",()=>{assert(validSymbol("HGLG11","BR"));assert(validSymbol("IVV","US"));assert(!validSymbol("../bad","BR"));assert(!validSymbol("IVV","BR"));});
+test("accepts structured report",()=>assert.equal(parseReport(JSON.stringify(sample())).type,"daily"));
+test("rejects unsafe source and absent source",()=>{assert.throws(()=>parseReport({...sample(),sources:[{title:"x",url:"javascript:alert(1)",date:"x"}]}));assert.throws(()=>parseReport({...sample(),sources:[]}));});
+test("rejects future report",()=>assert.throws(()=>parseReport({...sample(),asOf:"2099-01-01"})));
+test("CDI compounds 21 business days",()=>{assert(Math.abs(monthlyCdi(10000,13.65)-10000*(1.1365**(21/252)-1))<1e-7);assert.equal(monthlyCdi(-1,10),null);});
+test("sale removes proportional cost",()=>{assert.deepEqual(positionCost([{date:"2026-01-01",qty:10,price:20,type:"compra"},{date:"2026-01-02",qty:5,price:30,type:"venda"}]),{quantity:5,cost:100,average:20});});

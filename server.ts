@@ -1,4 +1,5 @@
 import express from "express";
+import investmentIntelligenceRouter from "./src/routes/investmentIntelligence";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
@@ -14,6 +15,7 @@ const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 app.use(express.json());
+app.use("/api/investment-intelligence", investmentIntelligenceRouter);
 app.use("/api/b3", b3AnalysisRouter);
 
 // Lazy load Gemini

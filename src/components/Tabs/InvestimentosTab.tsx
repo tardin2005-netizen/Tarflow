@@ -1,3 +1,4 @@
+import InvestmentIntelligence from "./InvestmentIntelligence";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -74,7 +75,7 @@ function loadInitialWallets(): PortfolioWallet[] {
 }
 
 export default function InvestimentosTab() {
-  const [activeSubTab, setActiveSubTab] = useState<"carteira" | "simulador">("carteira");
+  const [activeSubTab, setActiveSubTab] = useState<"carteira" | "simulador" | "inteligencia">("carteira");
 
   const [wallets, setWallets] = useState<PortfolioWallet[]>(loadInitialWallets);
   const [activeWalletId, setActiveWalletId] = useState<string>(() => {
@@ -562,10 +563,11 @@ export default function InvestimentosTab() {
         )}
 
         {/* Main tabs: Carteira / Simulador */}
-        <div className="grid grid-cols-2 gap-2 w-full mb-6 bg-[var(--card-bg)]/40 p-2 rounded-2xl border border-[var(--border-color)] max-w-md">
+        <div className="grid grid-cols-3 gap-2 w-full mb-6 bg-[var(--card-bg)]/40 p-2 rounded-2xl border border-[var(--border-color)] max-w-md">
           {[
             { id: "carteira", label: "Minha Carteira", icon: <Briefcase size={14} className="text-emerald-500" /> },
-            { id: "simulador", label: "Simulador de Juros", icon: <Calculator size={14} className="text-cyan-500" /> }
+            { id: "simulador", label: "Simulador de Juros", icon: <Calculator size={14} className="text-cyan-500" /> },
+            { id: "inteligencia", label: "Inteligência", icon: <Sparkles size={14} /> }
           ].map((tab) => (
             <button
               key={tab.id}
@@ -582,6 +584,7 @@ export default function InvestimentosTab() {
           ))}
         </div>
 
+        {activeSubTab === "inteligencia" && <InvestmentIntelligence holdings={calculatedAssets} />}
         {/* --- NO WALLETS EMPTY STATE --- */}
         {activeSubTab === "carteira" && wallets.length === 0 && (
           <div className="py-16 px-4 flex flex-col items-center text-center justify-center bg-[var(--card-bg)]/20 border border-dashed border-[var(--border-color)] rounded-3xl max-w-lg mx-auto my-6 p-6">
