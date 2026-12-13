@@ -117,7 +117,7 @@ service cloud.firestore {
       allow get: if isOwner(resource.data.userId);
     }
 
-    // --- Private investment intelligence ---
+    // Private investment intelligence and user-controlled activation preferences.
     match /users/{userId}/investmentWatchlist/{entryId} {
       allow read, delete: if isOwner(userId);
       allow create, update: if isOwner(userId)
@@ -125,46 +125,8 @@ service cloud.firestore {
         && incoming().symbol is string
         && incoming().market in ['BR','US','CRYPTO']
         && incoming().status in ['watch','review']
-        && ((incoming().market == 'BR' && incoming().symbol.matches('^[A-Z]{4}[0-9]{1,2}
-    match /users/{userId} {
-      function isValidProfile(data) {
-        return data.userId == userId &&
-               data.name is string && data.name.size() <= 200;
-      }
-
-      allow create: if isOwner(userId) && isValidProfile(incoming());
-      allow update: if isOwner(userId) && isValidProfile(incoming()) &&
-                      incoming().diff(existing()).affectedKeys().hasOnly([
-                        'name', 'age', 'salary', 'area', 'achievements',
-                        'referralCount', 'averageIncome', 'profession',
-                        'avatar', 'email', 'streak', 'lastActive', 'isPublic',
-                        'plannerPhone', 'plannerStep', 'riskProfile', 'supermarketLimit'
-                      ]);
-      allow read: if isOwner(userId);
-    }
-  }
-}
-))
-            || (incoming().market == 'US' && incoming().symbol.matches('^[A-Z][A-Z.\\-]{0,9}
-    match /users/{userId} {
-      function isValidProfile(data) {
-        return data.userId == userId &&
-               data.name is string && data.name.size() <= 200;
-      }
-
-      allow create: if isOwner(userId) && isValidProfile(incoming());
-      allow update: if isOwner(userId) && isValidProfile(incoming()) &&
-                      incoming().diff(existing()).affectedKeys().hasOnly([
-                        'name', 'age', 'salary', 'area', 'achievements',
-                        'referralCount', 'averageIncome', 'profession',
-                        'avatar', 'email', 'streak', 'lastActive', 'isPublic',
-                        'plannerPhone', 'plannerStep', 'riskProfile', 'supermarketLimit'
-                      ]);
-      allow read: if isOwner(userId);
-    }
-  }
-}
-))
+        && ((incoming().market == 'BR' && incoming().symbol.matches('^[A-Z]{4}[0-9]{1,2}$'))
+            || (incoming().market == 'US' && incoming().symbol.matches('^[A-Z][A-Z.-]{0,9}$'))
             || (incoming().market == 'CRYPTO' && incoming().symbol == 'BTC'))
         && entryId == incoming().market + '_' + incoming().symbol;
     }
@@ -179,6 +141,16 @@ service cloud.firestore {
         && incoming().limitations is string && incoming().limitations.size() <= 5000
         && incoming().assets is list && incoming().assets.size() <= 40
         && incoming().sources is list && incoming().sources.size() > 0 && incoming().sources.size() <= 30;
+    }
+    match /users/{userId}/integrationPreferences/{prefId} {
+      allow read, delete: if isOwner(userId) && prefId == 'chatgpt';
+      allow create, update: if isOwner(userId) && prefId == 'chatgpt'
+        && incoming().keys().hasOnly(['version','enabled','daily','weekly','monthly','updatedAt'])
+        && incoming().version == 1
+        && incoming().enabled is bool
+        && incoming().daily is bool && incoming().weekly is bool && incoming().monthly is bool
+        && (incoming().enabled || (!incoming().daily && !incoming().weekly && !incoming().monthly))
+        && incoming().updatedAt == request.time;
     }
 
     // --- Users ---
