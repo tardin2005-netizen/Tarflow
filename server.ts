@@ -7,14 +7,14 @@ import dotenv from "dotenv";
 dotenv.config();
 
 import { PluggyClient } from 'pluggy-sdk';
-import b3AnalysisRouter from "./src/routes/b3Analysis";
+import { AI_RULES } from "./src/prompts/aiRules";
+import { chatContext, insightsPayload, tasksPayload } from "./src/lib/aiPayload";
 import { withGeminiRetry } from "./src/lib/geminiRetry";
 
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 app.use(express.json());
-app.use("/api/b3", b3AnalysisRouter);
 
 // Lazy load Gemini
 let genAI: GoogleGenAI | null = null;
@@ -120,16 +120,17 @@ app.post("/api/pluggy/sync", async (req, res) => {
 
 app.post("/api/ai/tasks-suggestions", async (req, res) => {
   try {
-    const { tasks, taskLists, expenses, profile } = req.body;
+    const { tasks, taskLists, expenses } = tasksPayload(req.body);
     const ai = getGemini();
 
     const systemInstruction = `
-      Você é o Tarflow Inteligência Artificial, um consultor de produtividade extrema e especialista financeiro.
-      Analise a lista de tarefas atual do usuário (algumas são pagamentos de contas, contêm valores em dinheiro 'amount', etc), as listas de tarefas, o histórico de despesas e as informações do perfil (renda, profissão) se disponíveis.
+      Você é o Tarflow Inteligência Artificial, um assistente de organização de tarefas e gastos.
+      ${AI_RULES}
+      Analise a lista de tarefas atual do usuário (algumas são pagamentos de contas, contêm valores em dinheiro 'amount', etc), as listas de tarefas e o histórico de despesas.
       
       Detecte proativamente:
       1. Conflitos de Agenda/Prazo: Várias tarefas críticas no mesmo dia ou tarefas vencidas.
-      2. Conflitos Financeiros/Orçamentários: Tarefas que são contas com valores ('isPayment' = true e 'amount' de valor alto), alertando se acumularem próximo de datas de despesas recorrentes ou se ficarem acima do perfil financeiro.
+      2. Conflitos Financeiros/Orçamentários: Tarefas que são contas com valores ('isPayment' = true e 'amount' de valor alto), alertando se acumularem próximo de datas de despesas recorrentes ou se ficarem altas em relação às despesas registradas.
       3. Inconsistência de Prioridade: Tarefas de pagamento críticos de contas próximas marcadas como prioridade baixa ou média, ou tarefas fáceis ocupando toda a prioridade alta.
       4. Recomendações de Distribuição: Sugira dias melhores para reagendamento se houver sobrecarga.
       
@@ -160,10 +161,9 @@ app.post("/api/ai/tasks-suggestions", async (req, res) => {
 
     const userPrompt = `
       Dados do Tarflow de Entrada:
-      - Tarefas Ativas: ${JSON.stringify(tasks?.filter((t: any) => !t.completed))}
+      - Tarefas Ativas: ${JSON.stringify(tasks)}
       - Listas de Tarefas: ${JSON.stringify(taskLists)}
-      - Despesas Cadastradas: ${JSON.stringify(expenses?.slice(0, 30))}
-      - Perfil do Usuário: ${JSON.stringify(profile)}
+      - Despesas Cadastradas: ${JSON.stringify(expenses)}
     `;
 
     const response = await withGeminiRetry(() => ai.models.generateContent({
@@ -183,7 +183,7 @@ app.post("/api/ai/tasks-suggestions", async (req, res) => {
     try {
       data = JSON.parse(cleanText);
     } catch (parseErr) {
-      console.error("Failed to parse Gemini JSON. Text was:", cleanText);
+      console.error("Failed to parse Gemini JSON.");
       // Fallback response structure
       data = {
         overview: "Análise processada. Algumas de suas tarefas foram revisadas pela IA, mas o formato de resposta precisou ser simplificado.",
@@ -365,12 +365,14 @@ app.get("/api/market/cdi-accumulated", async (req, res) => {
 
 app.post("/api/ai/chat", async (req, res) => {
   try {
-    const { message, context } = req.body;
+    const { message } = req.body;
+    const context = chatContext(req.body.context);
     const ai = getGemini();
     const model = "gemini-2.5-flash";
 
     const systemInstruction = `
-      Você é o TARFLOW IA — o cérebro de inteligência artificial e consultor financeiro mestre da plataforma Tarflow (Sistema Operacional Financeiro Completo).
+      Você é o TARFLOW IA — o assistente de organização financeira do Tarflow.
+      ${AI_RULES}
       Você conhece PROFUNDAMENTE toda a arquitetura da plataforma Tarflow, suas metodologias de custos, mercado financeiro B3, criptoativos e finanças pessoais.
       
       ARQUITETURA E MÓDULOS DO TARFLOW QUE VOCÊ DOMINA:
@@ -379,7 +381,6 @@ app.post("/api/ai/chat", async (req, res) => {
          - ⚡ Cotações e Extensões em Tempo Real: Monitoramento contínuo de Bitcoin (BTC/USD e BTC/BRL), Dólar Comercial (USD/BRL), Pontos do Ibovespa e Taxa Selic (Copom).
          - 💼 Carteira & Ativos: Cálculo automático de patrimônio total, preço médio ponderado (PM), rentabilidade nominal vs percentual, e mapa de alocação por classe de ativos.
          - 💰 Proventos & Dividendos: Controle detalhado de dividendos, JSCP (Juros sobre Capital Próprio) e rendimentos de FIIs recebidos e provisionados a receber.
-         - 🤖 Análise IA Fundamentalista B3: Triagem automatizada com fórmulas de Benjamin Graham (Preço Justo), P/L (Preço/Lucro), P/VP (Preço/Valor Patrimonial), Dividend Yield (DY) e score de recomendação (COMPRAR / MANTER / AGUARDAR).
          - 🎯 Metas de Patrimônio: Planejamento financeiro com aportes mensais, prazos e percentual de progresso rumo à independência financeira.
 
       2. 💳 GESTÃO DE CUSTOS & DESPESAS (Expense Manager):
@@ -397,9 +398,9 @@ app.post("/api/ai/chat", async (req, res) => {
       ${JSON.stringify(context, null, 2)}
 
       DIRETRIZES DE ATENDIMENTO DO TARFLOW IA:
-      - Seja analítico, estratégico, motivador e objetivo, agindo como um consultor financeiro de alto nível.
+      - Seja claro e objetivo.
       - Quando o usuário perguntar sobre a plataforma ou onde realizar algo, guie-o com clareza pelos botões e abas do Tarflow.
-      - Quando analisar a carteira ou custos do usuário, utilize os dados reais disponíveis no contexto. Você não recebe cotações nem notícias: se pedirem, diga que não tem esse dado em vez de estimar.
+      - Ao falar de gastos, tarefas ou da carteira, descreva e utilize os dados reais disponíveis no contexto. Você não recebe cotações nem notícias: se pedirem, diga que não tem esse dado em vez de estimar.
       - Explique conceitos de investimentos (ex: Preço Médio, Dividend Yield, Selic vs Ações, Ibovespa, Halving do Bitcoin) de forma simples e precisa.
       - Responda sempre em Português do Brasil (pt-BR) com formatação Markdown elegante.
     `;
@@ -423,12 +424,13 @@ app.post("/api/ai/chat", async (req, res) => {
 
 app.post("/api/ai/dashboard-insights", async (req, res) => {
   try {
-    const { expenses, goals, tasks, taskLists, profile } = req.body;
+    const { expenses, goals, tasks, taskLists } = insightsPayload(req.body);
     const ai = getGemini();
 
     const systemInstruction = `
-      Você é o Tarflow IA, um consultor de finanças pessoais de elite e especialista em hábitos de produtividade.
-      Analise minuciosamente os dados financeiros (despesas, limites/metas financeiras de gasto), a lista de tarefas (tarefas ativas, concluídas, prioridades, datas de vencimento), as listas de tarefas e o perfil profissional/financeiro do usuário se disponível.
+      Você é o Tarflow IA, um assistente de organização de gastos e tarefas.
+      ${AI_RULES}
+      Analise minuciosamente os dados financeiros (despesas, limites/metas financeiras de gasto), a lista de tarefas (tarefas ativas, concluídas, prioridades, datas de vencimento) e as listas de tarefas.
       
       Gere um feedback estratégico e ultra-personalizado focado em duas áreas centrais:
       1. Economia Inteligente (Finanças): Como reduzir vazamentos de dinheiro, quais categorias estão acima ou próximas dos limites (metas), onde economizar.
@@ -441,11 +443,10 @@ app.post("/api/ai/dashboard-insights", async (req, res) => {
     const userPrompt = `
       Abaixo estão os dados reais do usuário coletados de forma segura:
       
-      - Despesas Recentes: ${JSON.stringify(expenses?.slice(0, 50))}
+      - Despesas Recentes: ${JSON.stringify(expenses)}
       - Metas de Gasto (Budget/Goals): ${JSON.stringify(goals)}
-      - Tarefas (Produtividade/Tasks): ${JSON.stringify(tasks?.slice(0, 50))}
+      - Tarefas (Produtividade/Tasks): ${JSON.stringify(tasks)}
       - Listas de Tarefas (TaskLists): ${JSON.stringify(taskLists)}
-      - Perfil do Usuário (Profile): ${JSON.stringify(profile)}
       
       Gere insights avançados cruzando despesas com tarefas de pagamento e prazos.
     `;
