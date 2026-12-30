@@ -201,11 +201,11 @@ app.post("/api/ai/tasks-suggestions", async (req, res) => {
 
 app.get("/api/market/live-tickers", async (req, res) => {
   try {
-    // Live rates from public financial exchange endpoints with intelligent caching & fallback
-    let dolar = { value: "R$ 5,68", variation: "+0,34%", raw: 5.68 };
-    let bitcoin = { valueUsd: "US$ 84.500", valueBrl: "R$ 479.960", variation: "+2,85%", rawUsd: 84500 };
-    let ibovespa = { points: "134.200 pts", variation: "+0,65%", raw: 134200 };
-    let selic = { rate: "14,00% a.a.", note: "Taxa Básica Copom", raw: 14.0 };
+    // Cada fonte que falhar volta como null; a tela mostra "Indisponível".
+    let dolar: { value: string; variation: string; raw: number } | null = null;
+    let bitcoin: { valueUsd: string; valueBrl: string | null; variation: string; rawUsd: number } | null = null;
+    let ibovespa: { points: string; variation: string; raw: number } | null = null;
+    let selic: { rate: string; note: string; raw: number } | null = null;
 
     try {
       // Fetch Dollar USD-BRL from AwesomeAPI
@@ -223,7 +223,7 @@ app.get("/api/market/live-tickers", async (req, res) => {
         }
       }
     } catch (e) {
-      // fallback preserved
+      // fonte indisponível: segue null
     }
 
     try {
@@ -235,10 +235,10 @@ app.get("/api/market/live-tickers", async (req, res) => {
         const usdVal = parseFloat(btcData?.lastPrice);
         const change24h = parseFloat(btcData?.priceChangePercent);
         if (!isNaN(usdVal)) {
-          const brlVal = usdVal * dolar.raw;
+          const brlVal = dolar ? usdVal * dolar.raw : null;
           bitcoin = {
             valueUsd: `US$ ${usdVal.toLocaleString("en-US", { maximumFractionDigits: 0 })}`,
-            valueBrl: `R$ ${brlVal.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`,
+            valueBrl: brlVal === null ? null : `R$ ${brlVal.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`,
             variation: `${change24h >= 0 ? '+' : ''}${change24h.toFixed(2).replace('.', ',')}%`,
             rawUsd: usdVal
           };
@@ -265,7 +265,7 @@ app.get("/api/market/live-tickers", async (req, res) => {
           }
         }
       } catch (e2) {
-        // fallback preserved
+        // fonte indisponível: segue null
       }
     }
 
@@ -287,7 +287,7 @@ app.get("/api/market/live-tickers", async (req, res) => {
         }
       }
     } catch (e) {
-      // fallback preserved
+      // fonte indisponível: segue null
     }
 
     try {
@@ -306,7 +306,7 @@ app.get("/api/market/live-tickers", async (req, res) => {
         }
       }
     } catch (e) {
-      // fallback preserved
+      // fonte indisponível: segue null
     }
 
     res.json({
@@ -363,113 +363,6 @@ app.get("/api/market/cdi-accumulated", async (req, res) => {
   }
 });
 
-app.post("/api/briefing/daily-news", async (req, res) => {
-  try {
-    const ai = getGemini();
-    const today = new Date().toLocaleDateString("pt-BR", { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    
-    const prompt = `
-      Você é o editor-chefe do Tarflow Briefing Financeiro.
-      Gere um boletim de notícias e resumo de mercado financeiro atualizado para a data de hoje (${today}).
-      Fontes de referência a emular: InfoMoney, Futuro Econômico, Valor Econômico, NeoFeed e B3.
-      
-      Retorne ESTRITAMENTE um JSON no seguinte formato:
-      {
-        "marketSummary": {
-          "date": "${today}",
-          "ibovespa": { "status": "EM ALTA", "variation": "+0,58%", "note": "Fechamento positivo com fluxo estrangeiro" },
-          "dolar": { "value": "R$ 5,18", "variation": "-0,31%", "note": "S&P 500 avança em NY" },
-          "selic": { "rate": "14,00%", "cuts": "4 CORTES", "note": "Copom em ciclo de flexibilização" },
-          "fiis": { "status": "HOJE", "variation": "+0,15%", "tickers": "AFHF11, RZAT11, AJFI11, CPLG11, MXRF11" },
-          "destaques": { "title": "VALE, PETROBRAS E TAESA", "badge": "DESTAQUES B3", "tag": "ALTA" },
-          "crypto": { "title": "BITCOIN A US$ 77 MIL", "variation": "+6%", "note": "Rali semanal consistente" },
-          "footerPhrase": "MERCADO DINÂMICO: Ativos de risco em alta, fluxo institucional e foco na política fiscal."
-        },
-        "news": [
-          {
-            "id": "1",
-            "title": "Ibovespa supera marcas históricas com forte fluxo estrangeiro e alívio nos juros futuros",
-            "source": "InfoMoney",
-            "time": "Hoje",
-            "category": "Mercado",
-            "summary": "O principal índice da B3 fechou em alta com forte participação de investidores globais e avanço de mineradoras e petrolíferas.",
-            "impact": "alta",
-            "tags": ["Ibovespa", "B3", "Macroeconomia"]
-          },
-          {
-            "id": "2",
-            "title": "Petrobras (PETR4) e Vale (VALE3) lideram negociações com recuperação do minério e petróleo Brent",
-            "source": "Futuro Econômico",
-            "time": "Hoje",
-            "category": "Ações",
-            "summary": "As duas maiores companhias da bolsa puxaram o índice com o reaquecimento da demanda industrial e estabilidade de preços no exterior.",
-            "impact": "alta",
-            "tags": ["PETR4", "VALE3", "Commodities"]
-          },
-          {
-            "id": "3",
-            "title": "Fundos Imobiliários pagadores: Carteiras depositam rendimentos com yield anualizado acima de 13%",
-            "source": "InfoMoney",
-            "time": "Hoje",
-            "category": "FIIs",
-            "summary": "Fundos de papel e tijolo como MXRF11, CPLG11 e RZAT11 creditam dividendos isentos nas contas dos cotistas nesta sessão.",
-            "impact": "alta",
-            "tags": ["FIIs", "Proventos", "MXRF11"]
-          },
-          {
-            "id": "4",
-            "title": "Ata do Copom aponta continuidade gradual no afrouxamento monetário para os próximos meses",
-            "source": "Valor Econômico",
-            "time": "Hoje",
-            "category": "Macroeconomia",
-            "summary": "Diretoria do Banco Central sinalizou passos comedidos para manter a convergência da inflação à meta.",
-            "impact": "neutro",
-            "tags": ["Selic", "Copom", "Juros"]
-          },
-          {
-            "id": "5",
-            "title": "Bitcoin consolida patamar de US$ 77.000 após novas entradas bilionárias em ETFs à vista",
-            "source": "NeoFeed",
-            "time": "Hoje",
-            "category": "Cripto",
-            "summary": "Volume recorde de aportes por tesourarias institucionais mantém sentimento de alta em todo o ecossistema cripto.",
-            "impact": "alta",
-            "tags": ["Bitcoin", "ETFs", "Cripto"]
-          },
-          {
-            "id": "6",
-            "title": "Taesa (TAEE11) anuncia proventos e reforça caixa para novos leilões de transmissão elétrica",
-            "source": "Futuro Econômico",
-            "time": "Hoje",
-            "category": "Ações",
-            "summary": "Companhia do setor elétrico consolida liderança em distribuição e dividend yield atrativo para acionistas de longo prazo.",
-            "impact": "alta",
-            "tags": ["TAEE11", "Dividendos", "Energia"]
-          }
-        ]
-      }
-      Retorne apenas o JSON.
-    `;
-
-    const response = await withGeminiRetry(() => ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        temperature: 0.4
-      }
-    }));
-
-    const text = response.text || "{}";
-    const cleanText = text.trim().replace(/^```json\s*/i, "").replace(/```$/, "").trim();
-    const data = JSON.parse(cleanText);
-    res.json(data);
-  } catch (error: any) {
-    console.error("Daily News Generation Error:", error);
-    res.status(500).json({ error: error.message });
-  }
-});
-
 app.post("/api/ai/chat", async (req, res) => {
   try {
     const { message, context } = req.body;
@@ -487,7 +380,6 @@ app.post("/api/ai/chat", async (req, res) => {
          - 💼 Carteira & Ativos: Cálculo automático de patrimônio total, preço médio ponderado (PM), rentabilidade nominal vs percentual, e mapa de alocação por classe de ativos.
          - 💰 Proventos & Dividendos: Controle detalhado de dividendos, JSCP (Juros sobre Capital Próprio) e rendimentos de FIIs recebidos e provisionados a receber.
          - 🤖 Análise IA Fundamentalista B3: Triagem automatizada com fórmulas de Benjamin Graham (Preço Justo), P/L (Preço/Lucro), P/VP (Preço/Valor Patrimonial), Dividend Yield (DY) e score de recomendação (COMPRAR / MANTER / AGUARDAR).
-         - 📰 Briefing & Notícias Diárias: Cobertura diária macroeconômica e corporativa integrada às principais fontes financeiras (InfoMoney, Futuro Econômico, Valor Econômico, NeoFeed) com exportação para Notion.
          - 🎯 Metas de Patrimônio: Planejamento financeiro com aportes mensais, prazos e percentual de progresso rumo à independência financeira.
 
       2. 💳 GESTÃO DE CUSTOS & DESPESAS (Expense Manager):
@@ -507,7 +399,7 @@ app.post("/api/ai/chat", async (req, res) => {
       DIRETRIZES DE ATENDIMENTO DO TARFLOW IA:
       - Seja analítico, estratégico, motivador e objetivo, agindo como um consultor financeiro de alto nível.
       - Quando o usuário perguntar sobre a plataforma ou onde realizar algo, guie-o com clareza pelos botões e abas do Tarflow.
-      - Quando analisar a carteira ou custos do usuário, utilize os dados reais disponíveis no contexto.
+      - Quando analisar a carteira ou custos do usuário, utilize os dados reais disponíveis no contexto. Você não recebe cotações nem notícias: se pedirem, diga que não tem esse dado em vez de estimar.
       - Explique conceitos de investimentos (ex: Preço Médio, Dividend Yield, Selic vs Ações, Ibovespa, Halving do Bitcoin) de forma simples e precisa.
       - Responda sempre em Português do Brasil (pt-BR) com formatação Markdown elegante.
     `;

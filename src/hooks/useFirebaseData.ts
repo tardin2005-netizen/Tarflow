@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { collection, addDoc, query, where, onSnapshot, deleteDoc, doc, updateDoc, setDoc } from "firebase/firestore";
 import { db, auth } from "../lib/firebase";
 import { Expense, Goal, Task, TaskList, UserProfile, SupermarketProduct } from "../types";
+import { latestGoals } from "../lib/budget";
 import { useAuthState } from "react-firebase-hooks/auth";
 
 enum OperationType {
@@ -113,7 +114,7 @@ export function useGoals() {
     }
     const q = query(collection(db, "goals"), where("userId", "==", user.uid));
     return onSnapshot(q, (snapshot) => {
-      setGoals(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Goal)));
+      setGoals(latestGoals(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Goal))));
     }, (error) => {
       handleFirestoreError(error, OperationType.GET, "goals");
     });
@@ -122,6 +123,13 @@ export function useGoals() {
   const saveGoal = async (goal: Omit<Goal, "id" | "userId" | "updatedAt">) => {
     if (!user) return;
     try {
+      const existing = goals.find(g => g.category === goal.category);
+      if (existing) {
+        return await updateDoc(doc(db, "goals", existing.id), {
+          amount: goal.amount,
+          updatedAt: new Date().toISOString()
+        });
+      }
       return await addDoc(collection(db, "goals"), {
         ...goal,
         userId: user.uid,

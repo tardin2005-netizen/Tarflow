@@ -2,6 +2,8 @@ import React, { useState, useMemo, useRef, useEffect } from "react";
 import { CATEGORIES, CATEGORY_COLORS_MAP } from "../../constants/categories";
 import { useExpenses, useGoals } from "../../hooks/useFirebaseData";
 import { cn, formatCurrency } from "../../lib/utils";
+import { monthTotal } from "../../lib/budget";
+import { currentMonthKey } from "../../lib/dates";
 import { ExpenseItem } from "../ExpenseItem";
 import { motion, AnimatePresence } from "motion/react";
 import { TrendingUp, Wallet, ArrowUpRight, Filter, X, PieChart as PieIcon, Calendar, History, CheckCircle, AlertCircle, Clock } from "lucide-react";
@@ -76,9 +78,9 @@ export default function DashboardTab() {
   const dashboardData = useMemo(() => {
     const totalMonth = filteredExpenses.reduce((s, e) => s + e.value, 0);
     const generalGoal = goals.find(g => g.category === 'GERAL')?.amount || 0;
-    const percent = generalGoal > 0 ? (totalMonth / generalGoal) * 100 : 0;
+    const percent = generalGoal > 0 ? (monthTotal(expenses, currentMonthKey()) / generalGoal) * 100 : 0;
     return { totalMonth, generalGoal, percent, count: filteredExpenses.length };
-  }, [filteredExpenses, goals]);
+  }, [filteredExpenses, expenses, goals]);
 
   // Monthly Spending History calculation (Histórico Mensal de Gastos)
   const monthlyHistory = useMemo(() => {

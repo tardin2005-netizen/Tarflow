@@ -5,6 +5,8 @@ import { formatCurrency, cn } from "../../lib/utils";
 import { ExpenseItem } from "../ExpenseItem";
 import { CategoryId } from "../../types";
 import { Trash2, Download, List, ArrowUpDown, Plus, DollarSign, Calendar, Tag, ListFilter, Clock, Building2, History, ChevronDown, AlertCircle, CheckCircle } from "lucide-react";
+import { addMonths, todayKey } from "../../lib/dates";
+import { splitInstallments } from "../../lib/budget";
 import CustomSelect from "../CustomSelect";
 import * as XLSX from "xlsx";
 import { useTranslation } from "react-i18next";
@@ -39,7 +41,7 @@ export default function ExtratosTab() {
   const [isCustomMode, setIsCustomMode] = useState(false);
   const [name, setName] = useState("");
   const [value, setValue] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(todayKey);
   const [installments, setInstallments] = useState<number>(1);
   const [bank, setBank] = useState<string>("");
 
@@ -49,30 +51,16 @@ export default function ExtratosTab() {
     const val = parseFloat(value);
     if (isNaN(val) || val <= 0) return;
 
-    if (installments > 1) {
-      const installmentVal = parseFloat((val / installments).toFixed(2));
-      const baseDate = new Date(date + "T12:00:00");
-
-      for (let i = 0; i < installments; i++) {
-        const nextDate = new Date(baseDate);
-        nextDate.setMonth(baseDate.getMonth() + i);
-        const formattedDate = nextDate.toISOString().split("T")[0];
-
-        await addExpense({
-          category: categoryToSave as any,
-          name: `${name} (${i + 1}/${installments})`,
-          value: installmentVal,
-          date: formattedDate,
-          bank: bank || undefined
-        });
-      }
-    } else {
+    // O Firestore recusa campos undefined, então banco só entra quando escolhido.
+    const bankField = bank ? { bank } : {};
+    const values = splitInstallments(val, installments);
+    for (let i = 0; i < installments; i++) {
       await addExpense({
         category: categoryToSave as any,
-        name,
-        value: val,
-        date,
-        bank: bank || undefined
+        name: installments > 1 ? `${name} (${i + 1}/${installments})` : name,
+        value: values[i],
+        date: addMonths(date, i),
+        ...bankField
       });
     }
 

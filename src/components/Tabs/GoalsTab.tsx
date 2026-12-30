@@ -2,6 +2,7 @@ import React, { useState, useMemo } from "react";
 import { useExpenses, useGoals } from "../../hooks/useFirebaseData";
 import { CATEGORIES } from "../../constants/categories";
 import { formatCurrency, cn } from "../../lib/utils";
+import { currentMonthKey } from "../../lib/dates";
 import { CategoryId } from "../../types";
 import { motion, AnimatePresence } from "motion/react";
 import { Target, TrendingDown, ChevronDown, CheckCircle2, AlertCircle, ListFilter } from "lucide-react";
@@ -23,15 +24,12 @@ export default function GoalsTab() {
   };
 
   const now = new Date();
-  const currentMonth = now.getMonth();
-  const currentYear = now.getFullYear();
+  const monthKey = currentMonthKey();
 
-  const monthExpenses = useMemo(() => {
-    return expenses.filter(e => {
-      const d = new Date(e.date);
-      return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
-    });
-  }, [expenses, currentMonth, currentYear]);
+  const monthExpenses = useMemo(
+    () => expenses.filter(e => e.date?.startsWith(monthKey)),
+    [expenses, monthKey]
+  );
 
   const monthName = now.toLocaleDateString("pt-BR", { month: "long" });
 

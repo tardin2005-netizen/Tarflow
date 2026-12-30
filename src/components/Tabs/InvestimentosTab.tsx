@@ -6,33 +6,12 @@ import {
 import { ResponsiveContainer, PieChart, Pie, Cell, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, Bar, LineChart, Line } from "recharts";
 import { formatCurrency } from "../../lib/utils";
 import { apiUrl } from "../../lib/apiBase";
+import { summarizePortfolio, isUsdAsset, type Position, type Transaction } from "../../lib/portfolio";
+import { todayKey } from "../../lib/dates";
 import { B3_ASSET_DATABASE, searchB3Assets, B3AssetData } from "../../data/b3Database";
 
 // TypeScript Interfaces
-interface Transaction {
-  id: string;
-  code: string;
-  name: string;
-  qty: number;
-  price: number;
-  date: string;
-  type: "compra" | "venda" | "dividendo";
-  category: "Ações" | "FIIs" | "Criptomoedas" | "ETFs" | "Outros";
-  sector: string;
-  dividendType?: "Dividendo" | "JSCP" | "Rendimento";
-  status?: "Recebido" | "A Receber";
-}
-
-interface Asset {
-  code: string;
-  name: string;
-  qty: number;
-  avgPrice: number;
-  currentPrice: number;
-  category: "Ações" | "FIIs" | "Criptomoedas" | "ETFs" | "Outros";
-  sector: string;
-  proventosTotal: number;
-}
+type Asset = Position;
 
 const ALLOCATION_COLORS: Record<string, string> = {
   "Ações": "#3b82f6",       // Blue
@@ -96,7 +75,7 @@ export default function InvestimentosTab() {
   const [newName, setNewName] = useState("");
   const [newQty, setNewQty] = useState("");
   const [newPrice, setNewPrice] = useState("");
-  const [newDate, setNewDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [newDate, setNewDate] = useState(todayKey);
   const [newType, setNewType] = useState<Transaction["type"]>("compra");
   const [newCategory, setNewCategory] = useState<Transaction["category"]>("Ações");
   const [newSector, setNewSector] = useState("");
@@ -125,8 +104,8 @@ export default function InvestimentosTab() {
     setAutocompleteSuggestions(matches);
   }, [newCode]);
 
-  // Live prices, keyed by ticker code (BRL). Overrides the static B3_ASSET_DATABASE
-  // price whenever a fresher quote is available.
+  // Cotações recebidas nesta sessão, por ticker. Sem cotação, a posição fica ao
+  // custo e é sinalizada; nunca usamos preço fixo do catálogo como se fosse atual.
   const [livePrices, setLivePrices] = useState<Record<string, number>>({});
   const [lastLiveUpdate, setLastLiveUpdate] = useState<Date | null>(null);
 
@@ -157,10 +136,27 @@ export default function InvestimentosTab() {
     return () => ws.close();
   }, [hasCrypto]);
 
+  // Câmbio para ativos negociados em dólar.
+  const [usdBrl, setUsdBrl] = useState<number | null>(null);
+  const hasUsdAsset = holdingCodes.some(isUsdAsset);
+
+  useEffect(() => {
+    if (!hasUsdAsset) return;
+    let cancelled = false;
+    fetch("https://economia.awesomeapi.com.br/last/USD-BRL")
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        const rate = parseFloat(data?.USDBRL?.bid);
+        if (!cancelled && rate > 0) setUsdBrl(rate);
+      })
+      .catch(() => { /* sem câmbio: o ativo fica fora do total, com aviso */ });
+    return () => { cancelled = true; };
+  }, [hasUsdAsset]);
+
   // Ações/FIIs: brapi.dev's free tier supports one ticker per request without a
   // token, so poll each held code on an interval instead of a single batch call.
   useEffect(() => {
-    const stockCodes = holdingCodes.filter(c => c !== "BTC" && B3_ASSET_DATABASE[c]?.category !== "Criptomoedas");
+    const stockCodes = holdingCodes.filter(c => c !== "BTC" && !isUsdAsset(c) && B3_ASSET_DATABASE[c]?.category !== "Criptomoedas");
     if (stockCodes.length === 0) return;
 
     let cancelled = false;
@@ -186,74 +182,19 @@ export default function InvestimentosTab() {
     };
 
     fetchAll();
-    const interval = setInterval(fetchAll, 45000);
+    const interval = setInterval(fetchAll, 30 * 60 * 1000); // o plano gratuito atualiza a cada 30 min
     return () => { cancelled = true; clearInterval(interval); };
   }, [holdingCodes.join(",")]);
 
-  // Compute Current Asset holdings from transaction list
-  const calculatedAssets = useMemo(() => {
-    const assetMap: Record<string, {
-      code: string;
-      name: string;
-      qty: number;
-      totalCost: number;
-      category: Asset["category"];
-      sector: string;
-      proventosTotal: number;
-    }> = {};
-
-    transactions.forEach(tx => {
-      const code = tx.code.toUpperCase();
-      if (!assetMap[code]) {
-        assetMap[code] = {
-          code,
-          name: tx.name,
-          qty: 0,
-          totalCost: 0,
-          category: tx.category,
-          sector: tx.sector || "Outros",
-          proventosTotal: 0
-        };
-      }
-
-      if (tx.type === "compra") {
-        assetMap[code].qty += tx.qty;
-        assetMap[code].totalCost += tx.qty * tx.price;
-      } else if (tx.type === "venda") {
-        assetMap[code].qty = Math.max(0, assetMap[code].qty - tx.qty);
-      } else if (tx.type === "dividendo") {
-        assetMap[code].proventosTotal += tx.price;
-      }
-    });
-
-    return Object.values(assetMap)
-      .filter(a => a.qty > 0)
-      .map(a => {
-        const livePrice = livePrices[a.code] ?? B3_ASSET_DATABASE[a.code]?.price ?? (a.totalCost / a.qty);
-        return {
-          code: a.code,
-          name: a.name,
-          qty: a.qty,
-          avgPrice: Number((a.totalCost / a.qty).toFixed(2)),
-          currentPrice: livePrice,
-          category: a.category,
-          sector: a.sector,
-          proventosTotal: a.proventosTotal
-        };
-      });
-  }, [transactions, livePrices]);
-
-  // Basic KPI Math
-  const totalPatrimony = useMemo(() => {
-    return calculatedAssets.reduce((sum, a) => sum + (a.qty * a.currentPrice), 0);
-  }, [calculatedAssets]);
-
-  const totalCost = useMemo(() => {
-    return calculatedAssets.reduce((sum, a) => sum + (a.qty * a.avgPrice), 0);
-  }, [calculatedAssets]);
-
-  const profitValue = totalPatrimony - totalCost;
-  const profitPercentage = totalCost > 0 ? (profitValue / totalCost) * 100 : 0;
+  const portfolio = useMemo(
+    () => summarizePortfolio(transactions, livePrices, usdBrl),
+    [transactions, livePrices, usdBrl]
+  );
+  const calculatedAssets = portfolio.positions;
+  const totalPatrimony = portfolio.value;
+  const totalCost = portfolio.cost;
+  const unquotedCodes = calculatedAssets.filter(a => !a.hasQuote).map(a => a.code);
+  const totalResult = portfolio.unrealized + portfolio.realized + portfolio.dividends;
 
   // Real CDI accumulated since the first transaction, to compare against the
   // portfolio's actual return (no fabricated monthly waypoints).
@@ -274,12 +215,6 @@ export default function InvestimentosTab() {
       .then(data => setCdiAccumulated(data?.accumulatedPercent ?? null))
       .catch(() => setCdiAccumulated(null));
   }, [firstTransactionDate]);
-
-  const totalDividendsReceived = useMemo(() => {
-    return transactions
-      .filter(t => t.type === "dividendo" && t.status !== "A Receber")
-      .reduce((sum, t) => sum + t.price, 0);
-  }, [transactions]);
 
   // Chart Allocations Data
   const allocationChartData = useMemo(() => {
@@ -309,6 +244,31 @@ export default function InvestimentosTab() {
   // Dynamic risk insights, computed from the real portfolio instead of hardcoded tickers
   const insights = useMemo(() => {
     const list: { tone: "red" | "amber"; icon: React.ReactNode; title: string; text: string }[] = [];
+
+    if (portfolio.oversold.length > 0) {
+      list.push({
+        tone: "red",
+        icon: <AlertTriangle size={16} />,
+        title: "Venda maior que a posição",
+        text: `${portfolio.oversold.join(", ")}: há venda registrada acima da quantidade comprada. Confira se falta algum lançamento de compra.`
+      });
+    }
+    if (portfolio.missingFx.length > 0) {
+      list.push({
+        tone: "amber",
+        icon: <AlertTriangle size={16} />,
+        title: "Ativo em dólar fora do total",
+        text: `${portfolio.missingFx.join(", ")}: câmbio indisponível agora, então esses ativos não entram no patrimônio mostrado.`
+      });
+    }
+    if (unquotedCodes.length > 0) {
+      list.push({
+        tone: "amber",
+        icon: <Info size={16} />,
+        title: "Ativos sem cotação atual",
+        text: `${unquotedCodes.join(", ")}: contados pelo preço médio de compra e fora da rentabilidade.`
+      });
+    }
     if (calculatedAssets.length === 0) return list;
 
     const sorted = [...calculatedAssets].sort((a, b) => (b.qty * b.currentPrice) - (a.qty * a.currentPrice));
@@ -349,13 +309,13 @@ export default function InvestimentosTab() {
     }
 
     return list;
-  }, [calculatedAssets, totalPatrimony, allocationChartData]);
+  }, [portfolio, totalPatrimony, allocationChartData]);
 
   // Form selections and actions
   const selectSuggestion = (asset: B3AssetData) => {
     setNewCode(asset.code);
     setNewName(asset.name);
-    setNewPrice(String(asset.price));
+    setNewPrice(""); // o preço pago vem da nota de corretagem, não do catálogo
     setNewCategory(asset.category);
     setNewSector(asset.sector);
     setShowSuggestions(false);
@@ -447,8 +407,6 @@ export default function InvestimentosTab() {
                 <th className="text-left p-3 font-black uppercase text-[10px] tracking-wider text-[var(--text-muted)]">Qtd</th>
                 <th className="text-left p-3 font-black uppercase text-[10px] tracking-wider text-[var(--text-muted)]">Saldo</th>
                 <th className="text-left p-3 font-black uppercase text-[10px] tracking-wider text-[var(--text-muted)]">Rentab.</th>
-                <th className="text-left p-3 font-black uppercase text-[10px] tracking-wider text-[var(--text-muted)]">DY</th>
-                <th className="text-left p-3 font-black uppercase text-[10px] tracking-wider text-[var(--text-muted)]">P/VP</th>
                 <th className="text-left p-3 font-black uppercase text-[10px] tracking-wider text-[var(--text-muted)]">% Carteira</th>
                 <th className="p-3" />
               </tr>
@@ -456,17 +414,14 @@ export default function InvestimentosTab() {
             <tbody>
               {assets.map(a => {
                 const saldo = a.qty * a.currentPrice;
-                const rentab = a.avgPrice > 0 ? ((a.currentPrice - a.avgPrice) / a.avgPrice) * 100 : 0;
+                const rentab = a.hasQuote && a.cost > 0 ? ((a.value - a.cost) / a.cost) * 100 : null;
                 const pct = totalPatrimony > 0 ? (saldo / totalPatrimony) * 100 : 0;
-                const details = B3_ASSET_DATABASE[a.code];
                 return (
                   <tr key={a.code} className="border-b border-[var(--border-color)] last:border-0 group">
                     <td className="p-3 font-black text-[var(--text-primary)]">{a.code}</td>
                     <td className="p-3 text-[var(--text-muted)]">{a.qty}</td>
                     <td className="p-3 font-bold text-[var(--text-primary)]">{formatCurrency(saldo)}</td>
-                    <td className={`p-3 font-bold ${rentab >= 0 ? "text-emerald-500" : "text-red-500"}`}>{rentab >= 0 ? "+" : ""}{rentab.toFixed(1)}%</td>
-                    <td className="p-3 text-[var(--text-muted)]">{details?.dy != null ? `${details.dy.toFixed(2)}%` : "—"}</td>
-                    <td className="p-3 text-[var(--text-muted)]">{details?.pvp != null ? details.pvp.toFixed(2) : "—"}</td>
+                    <td className={`p-3 font-bold ${rentab === null ? "text-[var(--text-muted)]" : rentab >= 0 ? "text-emerald-500" : "text-red-500"}`}>{rentab === null ? "Sem cotação" : `${rentab >= 0 ? "+" : ""}${rentab.toFixed(1)}%`}</td>
                     <td className="p-3 font-bold text-[var(--text-primary)]">{pct.toFixed(1)}%</td>
                     <td className="p-3">
                       <button
@@ -643,16 +598,16 @@ export default function InvestimentosTab() {
               <div>
                 <h2 className="text-xl font-black text-[var(--text-primary)]">{activeWallet?.name}</h2>
                 <p className="text-xs text-[var(--text-muted)] mt-1">
-                  Consolidação em tempo real dos seus lançamentos de compra, venda e proventos.
+                  Consolidação dos seus lançamentos de compra, venda e proventos.
                 </p>
               </div>
-              {lastLiveUpdate && (
+              {lastLiveUpdate && portfolio.quotedCount > 0 && (
                 <div className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-500 shrink-0">
                   <span className="relative flex h-2 w-2">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
                   </span>
-                  Cotações ao vivo · {lastLiveUpdate.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+                  {portfolio.quotedCount} de {calculatedAssets.length} ativos com cotação · {lastLiveUpdate.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
                 </div>
               )}
             </div>
@@ -666,12 +621,14 @@ export default function InvestimentosTab() {
                 <div className="text-xs text-white/70 mt-1 relative z-10">Aplicado: {formatCurrency(totalCost)}</div>
               </div>
               <div className="bg-[var(--card-bg)] border border-[var(--border-color)] rounded-2xl p-5">
-                <span className="text-[10px] uppercase font-black tracking-widest text-[var(--text-muted)]">Rentabilidade Total</span>
-                <div className={`text-2xl font-black mt-2 ${profitPercentage >= 0 ? "text-emerald-500" : "text-red-500"}`}>
-                  {profitPercentage >= 0 ? "+" : ""}{profitPercentage.toFixed(2)}%
+                <span className="text-[10px] uppercase font-black tracking-widest text-[var(--text-muted)]">Rentabilidade das Posições</span>
+                <div className={`text-2xl font-black mt-2 ${portfolio.unrealizedPercent === null ? "text-[var(--text-muted)]" : portfolio.unrealizedPercent >= 0 ? "text-emerald-500" : "text-red-500"}`}>
+                  {portfolio.unrealizedPercent === null ? "—" : `${portfolio.unrealizedPercent >= 0 ? "+" : ""}${portfolio.unrealizedPercent.toFixed(2)}%`}
                 </div>
                 <div className="text-xs text-[var(--text-muted)] mt-1">
-                  {profitValue >= 0 ? "Ganho" : "Perda"} de {formatCurrency(Math.abs(profitValue))} desde o início
+                  {portfolio.unrealizedPercent === null
+                    ? "Aguardando cotação dos ativos"
+                    : `Valorização de ${formatCurrency(portfolio.unrealized)} nos ativos com cotação`}
                 </div>
               </div>
               <div className="bg-[var(--card-bg)] border border-[var(--border-color)] rounded-2xl p-5">
@@ -702,7 +659,7 @@ export default function InvestimentosTab() {
                     </ResponsiveContainer>
                     {/* Central Text */}
                     <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none drop-shadow-md px-2">
-                      <span className="text-[10px] font-bold text-[var(--text-muted)] mb-1 uppercase tracking-wider">Total Investido</span>
+                      <span className="text-[10px] font-bold text-[var(--text-muted)] mb-1 uppercase tracking-wider">Saldo Atual</span>
                       <span className="text-xl sm:text-2xl font-black text-[var(--text-primary)] leading-none tracking-tight break-words max-w-[85%] text-center">
                         {formatCurrency(totalPatrimony)}
                       </span>
@@ -757,7 +714,7 @@ export default function InvestimentosTab() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {otherAssets.map(a => {
                     const saldo = a.qty * a.currentPrice;
-                    const rentab = a.avgPrice > 0 ? ((a.currentPrice - a.avgPrice) / a.avgPrice) * 100 : 0;
+                    const rentab = a.hasQuote && a.cost > 0 ? ((a.value - a.cost) / a.cost) * 100 : null;
                     return (
                       <div key={a.code} className="bg-[var(--card-bg)] border border-[var(--border-color)] rounded-2xl p-4 group relative">
                         <div className="flex justify-between items-start mb-2">
@@ -765,7 +722,7 @@ export default function InvestimentosTab() {
                             <div className="font-black text-sm text-[var(--text-primary)]">{a.code}</div>
                             <div className="text-[10px] text-[var(--text-muted)]">{CATEGORY_LABELS[a.category]}</div>
                           </div>
-                          <span className={`text-xs font-black ${rentab >= 0 ? "text-emerald-500" : "text-red-500"}`}>{rentab >= 0 ? "+" : ""}{rentab.toFixed(1)}%</span>
+                          <span className={`text-xs font-black ${rentab === null ? "text-[var(--text-muted)]" : rentab >= 0 ? "text-emerald-500" : "text-red-500"}`}>{rentab === null ? "Sem cotação" : `${rentab >= 0 ? "+" : ""}${rentab.toFixed(1)}%`}</span>
                         </div>
                         <div className="text-lg font-black text-[var(--text-primary)]">{formatCurrency(saldo)}</div>
                         <button
@@ -782,12 +739,24 @@ export default function InvestimentosTab() {
               </div>
             )}
 
-            {totalDividendsReceived > 0 && (
-              <div className="bg-[var(--card-bg)] border border-[var(--border-color)] rounded-2xl p-4 flex items-center justify-between">
-                <span className="text-xs font-bold text-[var(--text-muted)]">Total de proventos recebidos</span>
-                <span className="text-sm font-black text-emerald-500">{formatCurrency(totalDividendsReceived)}</span>
-              </div>
-            )}
+            <div className="bg-[var(--card-bg)] border border-[var(--border-color)] rounded-2xl p-4 space-y-2">
+              {[
+                ["Valorização das posições com cotação", portfolio.unrealized],
+                ["Resultado das vendas", portfolio.realized],
+                ["Proventos recebidos", portfolio.dividends],
+                ["Resultado total", totalResult]
+              ].map(([label, amount]) => (
+                <div key={label} className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-bold text-[var(--text-muted)]">{label}</span>
+                  <span className={`text-sm font-black ${Number(amount) >= 0 ? "text-emerald-500" : "text-red-500"}`}>{formatCurrency(Number(amount))}</span>
+                </div>
+              ))}
+              {hasUsdAsset && usdBrl !== null && (
+                <p className="text-[10px] text-[var(--text-muted)]">
+                  Ativos em dólar convertidos a {formatCurrency(usdBrl)}, inclusive o custo. A variação do câmbio desde a compra não entra no resultado.
+                </p>
+              )}
+            </div>
 
             {cdiAccumulated !== null && (
               <div className="bg-[var(--card-bg)] border border-[var(--border-color)] rounded-2xl p-4 flex items-center justify-between flex-wrap gap-2">
@@ -953,7 +922,7 @@ export default function InvestimentosTab() {
 
                   <div className="space-y-1">
                     <label className="text-[9px] font-black uppercase tracking-widest text-[var(--text-muted)]">
-                      {newType === "dividendo" ? "Custo do Provento" : "Valor Unitário (R$)"}
+                      {newType === "dividendo" ? `Valor Total Recebido (${isUsdAsset(newCode) ? "US$" : "R$"})` : `Valor Unitário (${isUsdAsset(newCode) ? "US$" : "R$"})`}
                     </label>
                     <input
                       type="number"
@@ -1240,7 +1209,7 @@ function CompoundInterestSimulator() {
             </AreaChart>
           </ResponsiveContainer>
         </div>
-        <p className="text-[10px] text-[var(--text-muted)] mt-2">Calculadora com base em juros reais capitalizados mensalmente.</p>
+        <p className="text-[10px] text-[var(--text-muted)] mt-2">Juros nominais capitalizados mensalmente, sem descontar inflação nem impostos.</p>
       </div>
 
       <div className="bg-[var(--card-bg)] border border-[var(--border-color)] rounded-2xl p-4 sm:p-5 space-y-5">

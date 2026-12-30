@@ -2,6 +2,8 @@ import React, { useMemo, useState, useEffect } from "react";
 import { useExpenses, useTasks, useUserProfile } from "../../hooks/useFirebaseData";
 import { auth } from "../../lib/firebase";
 import { formatCurrency, cn } from "../../lib/utils";
+import { monthTotal } from "../../lib/budget";
+import { currentMonthKey } from "../../lib/dates";
 import { ACHIEVEMENT_LIST } from "../../types";
 import { motion } from "motion/react";
 import { User, Mail, Calendar, Briefcase, TrendingUp, Flame, Trophy, Activity, CheckCircle, Clock, Receipt, Save, Edit2 } from "lucide-react";
@@ -100,13 +102,7 @@ export default function ProfileTab() {
     const totalSpent = expenses.reduce((s, e) => s + e.value, 0);
     const tasksDone = tasks.filter(t => t.completed).length;
     const tasksPending = tasks.length - tasksDone;
-    const now = new Date();
-    const monthSpent = expenses
-      .filter(e => {
-        const d = new Date(e.date);
-        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-      })
-      .reduce((s, e) => s + e.value, 0);
+    const monthSpent = monthTotal(expenses, currentMonthKey());
 
     return { totalSpent, tasksDone, tasksPending, monthSpent };
   }, [expenses, tasks]);
