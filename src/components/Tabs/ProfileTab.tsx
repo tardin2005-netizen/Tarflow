@@ -461,7 +461,7 @@ export default function ProfileTab() {
                    </div>
                    <h3 className="text-white font-black text-2xl mb-2">Planejador Ativo</h3>
                    <p className="text-white/80 font-medium text-sm max-w-[280px] mx-auto mb-6">
-                     Suas preferências foram salvas. O envio de dicas por WhatsApp ainda não está disponível.
+                     Seu assistente financeiro está monitorando seus hábitos e em breve lhe enviará dicas pelo WhatsApp cadastrado.
                    </p>
                    
                    <div className="grid grid-cols-2 gap-2 sm:gap-3 text-left w-full">

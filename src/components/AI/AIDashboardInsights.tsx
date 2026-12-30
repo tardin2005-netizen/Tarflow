@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from "react";
-import { useExpenses, useGoals, useTasks } from "../../hooks/useFirebaseData";
+import { useExpenses, useGoals, useTasks, useUserProfile } from "../../hooks/useFirebaseData";
 import { motion, AnimatePresence } from "motion/react";
 import { Sparkles, TrendingUp, CheckSquare, RefreshCw, AlertTriangle, ArrowDown, ChevronRight } from "lucide-react";
 import { formatCurrency } from "../../lib/utils";
 import { apiUrl } from "../../lib/apiBase";
-import { insightsPayload } from "../../lib/aiPayload";
 
 interface SavingTip {
   title: string;
@@ -36,6 +35,7 @@ export default function AIDashboardInsights() {
   const { expenses } = useExpenses();
   const { goals } = useGoals();
   const { tasks, taskLists } = useTasks();
+  const { profile } = useUserProfile();
 
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<InsightsData | null>(null);
@@ -51,7 +51,13 @@ export default function AIDashboardInsights() {
       const response = await fetch(apiUrl("/api/ai/dashboard-insights"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(insightsPayload({ expenses, goals, tasks, taskLists })),
+        body: JSON.stringify({
+          expenses,
+          goals,
+          tasks,
+          taskLists,
+          profile,
+        }),
       });
 
       if (!response.ok) {

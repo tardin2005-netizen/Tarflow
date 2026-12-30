@@ -1,12 +1,11 @@
 import React, { useState, useRef, useEffect } from "react";
 import { MessageSquare, Send, X, Bot, Sparkles, TrendingUp, CheckCircle, AlertCircle, ArrowRight, Lightbulb } from "lucide-react";
-import { useExpenses, useTasks, useGoals } from "../../hooks/useFirebaseData";
+import { useExpenses, useTasks, useGoals, useUserProfile } from "../../hooks/useFirebaseData";
 import { User as FirebaseUser } from "firebase/auth";
 import { cn, formatCurrency } from "../../lib/utils";
 import { monthTotal } from "../../lib/budget";
 import { currentMonthKey } from "../../lib/dates";
 import { apiUrl } from "../../lib/apiBase";
-import { chatContext } from "../../lib/aiPayload";
 
 interface Message {
   role: "user" | "assistant";
@@ -30,6 +29,7 @@ export default function AIChat({ user }: { user: FirebaseUser | null | undefined
   const { expenses } = useExpenses();
   const { tasks } = useTasks();
   const { goals } = useGoals();
+  const { profile } = useUserProfile();
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -66,14 +66,16 @@ export default function AIChat({ user }: { user: FirebaseUser | null | undefined
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: userMsg,
-          context: chatContext({
-            expenses,
+          context: {
+            expenses: expenses.slice(-35),
             totalSpentMonth,
             generalGoal,
-            pendingTasks: tasks,
+            pendingTasks: tasks.filter(t => !t.completed),
             goals: goals,
+            profile: profile,
+            userName: profile?.name || user?.displayName,
             investments: localInvestments
-          })
+          }
         })
       });
 

@@ -69,7 +69,7 @@ export default function AboutTab() {
               <Shield className="text-[var(--success)] shrink-0" size={32} />
               <div>
                 <h4 className="font-black text-sm text-[var(--text-primary)]">Privacidade em Primeiro Lugar</h4>
-                <p className="text-xs text-[var(--text-muted)] font-bold mt-1">Conexão criptografada e registros vinculados à sua conta, na infraestrutura do Google.</p>
+                <p className="text-xs text-[var(--text-muted)] font-bold mt-1">Seus dados são protegidos por criptografia de ponta a ponta na infraestrutura do Google.</p>
               </div>
            </div>
         </div>
