@@ -3,6 +3,8 @@ import { MessageSquare, Send, X, Bot, Sparkles, TrendingUp, CheckCircle, AlertCi
 import { useExpenses, useTasks, useGoals, useUserProfile } from "../../hooks/useFirebaseData";
 import { User as FirebaseUser } from "firebase/auth";
 import { cn, formatCurrency } from "../../lib/utils";
+import { monthTotal } from "../../lib/budget";
+import { currentMonthKey } from "../../lib/dates";
 import { apiUrl } from "../../lib/apiBase";
 
 interface Message {
@@ -45,19 +47,18 @@ export default function AIChat({ user }: { user: FirebaseUser | null | undefined
     setIsLoading(true);
 
     try {
-      // Gather local investments & briefing cache for complete platform context
+      // Carteira ativa (guardada no navegador pela aba Investimentos)
       let localInvestments = [];
-      let briefingSummary = null;
       try {
-        const txs = localStorage.getItem("tarflow_invest_txs");
-        if (txs) localInvestments = JSON.parse(txs);
-        const brf = localStorage.getItem("tarflow_briefing_summary");
-        if (brf) briefingSummary = JSON.parse(brf);
+        const wallets = JSON.parse(localStorage.getItem("tarflow_wallets") || "[]");
+        const activeId = localStorage.getItem("tarflow_active_wallet_id");
+        const wallet = wallets.find((w: any) => w.id === activeId) || wallets[0];
+        localInvestments = wallet?.transactions || [];
       } catch (e) {
         // ignore
       }
 
-      const totalSpentMonth = expenses.reduce((acc, e) => acc + e.value, 0);
+      const totalSpentMonth = monthTotal(expenses, currentMonthKey());
       const generalGoal = goals.find(g => g.category === 'GERAL')?.amount || 0;
 
       const response = await fetch(apiUrl("/api/ai/chat"), {
@@ -73,8 +74,7 @@ export default function AIChat({ user }: { user: FirebaseUser | null | undefined
             goals: goals,
             profile: profile,
             userName: profile?.name || user?.displayName,
-            investments: localInvestments,
-            marketBriefing: briefingSummary
+            investments: localInvestments
           }
         })
       });

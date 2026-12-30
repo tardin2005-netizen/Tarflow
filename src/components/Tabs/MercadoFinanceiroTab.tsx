@@ -1,23 +1,16 @@
 import React, { useState, useEffect } from "react";
 import { TrendingUp, RefreshCw, Newspaper } from "lucide-react";
-import MercadoBriefingTab from "./MercadoBriefingTab";
 import { apiUrl } from "../../lib/apiBase";
 
 export default function MercadoFinanceiroTab() {
-  // Live Market Extension state (Bitcoin, Dólar, Ibovespa, Selic)
+  // null = fonte não respondeu; nunca mostrar valor de exemplo como cotação.
   const [liveTickers, setLiveTickers] = useState<{
-    updatedAt: string;
-    dolar: { value: string; variation: string; raw?: number };
-    bitcoin: { valueUsd: string; valueBrl: string; variation: string; rawUsd?: number };
-    ibovespa: { points: string; variation: string; raw?: number };
-    selic: { rate: string; note: string; raw?: number };
-  }>({
-    updatedAt: "Em tempo real",
-    dolar: { value: "R$ 5,68", variation: "+0,34%" },
-    bitcoin: { valueUsd: "US$ 84.500", valueBrl: "R$ 479.960", variation: "+2,85%" },
-    ibovespa: { points: "134.200 pts", variation: "+0,65%" },
-    selic: { rate: "14,00% a.a.", note: "Taxa Básica Copom" }
-  });
+    updatedAt: string | null;
+    dolar: { value: string; variation: string } | null;
+    bitcoin: { valueUsd: string; variation: string } | null;
+    ibovespa: { points: string; variation: string } | null;
+    selic: { rate: string; note: string } | null;
+  }>({ updatedAt: null, dolar: null, bitcoin: null, ibovespa: null, selic: null });
   const [isTickersLoading, setIsTickersLoading] = useState(false);
 
   const fetchLiveTickers = async () => {
@@ -36,6 +29,8 @@ export default function MercadoFinanceiroTab() {
   };
 
   useEffect(() => {
+    // Manchetes geradas por IA que versões anteriores guardaram no navegador.
+    ["news", "summary", "last_sync"].forEach(k => localStorage.removeItem(`tarflow_briefing_${k}`));
     fetchLiveTickers();
     const interval = setInterval(fetchLiveTickers, 30000);
     return () => clearInterval(interval);
@@ -53,7 +48,7 @@ export default function MercadoFinanceiroTab() {
               Mercado Financeiro
             </h2>
             <p className="text-xs text-[var(--text-muted)] mt-1 max-w-xl leading-relaxed">
-              Cotações em tempo real, briefing e notícias do mercado financeiro brasileiro e global.
+              Ibovespa, dólar, Selic e Bitcoin.
             </p>
           </div>
         </div>
@@ -62,19 +57,15 @@ export default function MercadoFinanceiroTab() {
         <div className="mb-6 space-y-3">
           <div className="flex items-center justify-between px-1 gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="relative flex h-2 w-2 shrink-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-              </span>
               <span className="text-[11px] font-black uppercase tracking-wider text-[var(--text-primary)] truncate">
-                Mercado em Tempo Real
+                {liveTickers.updatedAt ? `Consultado às ${liveTickers.updatedAt}` : "Cotações indisponíveis"}
               </span>
             </div>
 
             <button
               onClick={fetchLiveTickers}
               disabled={isTickersLoading}
-              title="Atualizar cotações em tempo real"
+              title="Atualizar cotações"
               className="flex items-center gap-1 text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer transition-all shrink-0"
             >
               <RefreshCw size={11} className={isTickersLoading ? "animate-spin" : ""} />
@@ -91,15 +82,15 @@ export default function MercadoFinanceiroTab() {
                   IBOV
                 </span>
                 <span className={`text-[10px] font-black font-mono px-1.5 py-0.5 rounded shrink-0 ${
-                  liveTickers.ibovespa.variation.startsWith('+')
+                  liveTickers.ibovespa?.variation.startsWith('+')
                     ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                     : 'bg-red-500/20 text-red-400 border border-red-500/30'
                 }`}>
-                  {liveTickers.ibovespa.variation}
+                  {liveTickers.ibovespa?.variation ?? "—"}
                 </span>
               </div>
               <div className="text-xl sm:text-2xl font-black font-mono text-white tracking-tight tabular-nums leading-tight whitespace-nowrap overflow-hidden text-ellipsis">
-                {liveTickers.ibovespa.points}
+                {liveTickers.ibovespa?.points ?? "Indisponível"}
               </div>
             </div>
 
@@ -110,15 +101,15 @@ export default function MercadoFinanceiroTab() {
                   DÓLAR
                 </span>
                 <span className={`text-[10px] font-black font-mono px-1.5 py-0.5 rounded shrink-0 ${
-                  liveTickers.dolar.variation.startsWith('+')
+                  liveTickers.dolar?.variation.startsWith('+')
                     ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                     : 'bg-red-500/20 text-red-400 border border-red-500/30'
                 }`}>
-                  {liveTickers.dolar.variation}
+                  {liveTickers.dolar?.variation ?? "—"}
                 </span>
               </div>
               <div className="text-xl sm:text-2xl font-black font-mono text-white tracking-tight tabular-nums leading-tight whitespace-nowrap overflow-hidden text-ellipsis">
-                {liveTickers.dolar.value}
+                {liveTickers.dolar?.value ?? "Indisponível"}
               </div>
             </div>
 
@@ -133,7 +124,7 @@ export default function MercadoFinanceiroTab() {
                 </span>
               </div>
               <div className="text-xl sm:text-2xl font-black font-mono text-white tracking-tight tabular-nums leading-tight whitespace-nowrap overflow-hidden text-ellipsis">
-                {liveTickers.selic.rate}
+                {liveTickers.selic?.rate ?? "Indisponível"}
               </div>
             </div>
 
@@ -144,27 +135,25 @@ export default function MercadoFinanceiroTab() {
                   BITCOIN
                 </span>
                 <span className={`text-[10px] font-black font-mono px-1.5 py-0.5 rounded shrink-0 ${
-                  liveTickers.bitcoin.variation.startsWith('+')
+                  liveTickers.bitcoin?.variation.startsWith('+')
                     ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                     : 'bg-red-500/20 text-red-400 border border-red-500/30'
                 }`}>
-                  {liveTickers.bitcoin.variation}
+                  {liveTickers.bitcoin?.variation ?? "—"}
                 </span>
               </div>
               <div className="text-xl sm:text-2xl font-black font-mono text-white tracking-tight tabular-nums leading-tight whitespace-nowrap overflow-hidden text-ellipsis">
-                {liveTickers.bitcoin.valueUsd}
+                {liveTickers.bitcoin?.valueUsd ?? "Indisponível"}
               </div>
             </div>
 
           </div>
         </div>
 
-        {/* Briefing & Notícias */}
-        <div className="flex items-center gap-2 mb-4">
+        <div className="flex items-start gap-2 text-xs text-[var(--text-muted)]">
           <Newspaper size={16} className="text-blue-500 shrink-0" />
-          <h3 className="text-xs font-black uppercase text-[var(--text-primary)] tracking-wider">Briefing & Notícias</h3>
+          <p>O feed de notícias está fora do ar até ser ligado a uma fonte real, com link para cada matéria.</p>
         </div>
-        <MercadoBriefingTab />
       </div>
     </div>
   );

@@ -10,6 +10,7 @@ import {
   ResponsiveContainer, PieChart, Pie, Cell
 } from "recharts";
 import { useSupermarketProducts, useUserProfile } from "../../hooks/useFirebaseData";
+import { currentMonthKey, todayKey } from "../../lib/dates";
 import { SupermarketProduct } from "../../types";
 
 const CATEGORIES = [
@@ -65,7 +66,7 @@ export default function SupermercadoTab() {
   const supermarketLimit = profile?.supermarketLimit || 0;
   const hasLimit = !!profile?.supermarketLimit && profile.supermarketLimit > 0;
 
-  const currentMonth = useMemo(() => new Date().toISOString().slice(0, 7), []);
+  const currentMonth = useMemo(currentMonthKey, []);
 
   const [activeSubTab, setActiveSubTab] = useState<"compras" | "comparador" | "relatorios">("compras");
 
@@ -75,7 +76,7 @@ export default function SupermercadoTab() {
   const [newPrice, setNewPrice] = useState("");
   const [newQty, setNewQty] = useState("1");
   const [newSupermarket, setNewSupermarket] = useState("Carrefour");
-  const [newDate, setNewDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [newDate, setNewDate] = useState(todayKey);
 
   const [isSuggestOpen, setIsSuggestOpen] = useState(false);
 
