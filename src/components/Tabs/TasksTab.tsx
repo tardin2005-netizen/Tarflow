@@ -1,15 +1,15 @@
 import React, { useState, useMemo } from "react";
-import { useTasks, useExpenses, useUserProfile } from "../../hooks/useFirebaseData";
+import { useTasks, useExpenses } from "../../hooks/useFirebaseData";
 import { Plus, Trash2, CheckCircle2, Circle, Flag, Calendar, Clock, DollarSign, CreditCard, ChevronRight, ListFilter, Sparkles, AlertTriangle, Brain, Zap, RefreshCw, Check, Star } from "lucide-react";
 import { cn, formatCurrency, formatDate } from "../../lib/utils";
 import { Priority, Task } from "../../types";
 import { motion, AnimatePresence } from "motion/react";
 import { apiUrl } from "../../lib/apiBase";
+import { tasksPayload } from "../../lib/aiPayload";
 
 export default function TasksTab() {
   const { taskLists, tasks, addTaskList, addTask, toggleTask, deleteTask, updateTask } = useTasks();
   const { expenses } = useExpenses();
-  const { profile } = useUserProfile();
   
   const [newListName, setNewListName] = useState("");
   const [activeListId, setActiveListId] = useState<string | null>(null);
@@ -59,12 +59,7 @@ export default function TasksTab() {
       const response = await fetch(apiUrl("/api/ai/tasks-suggestions"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tasks,
-          taskLists,
-          expenses,
-          profile
-        }),
+        body: JSON.stringify(tasksPayload({ tasks, taskLists, expenses })),
       });
       if (!response.ok) {
         throw new Error("Não foi possível conectar ao servidor de IA.");
@@ -213,7 +208,7 @@ export default function TasksTab() {
             </div>
             
             <p className="text-[0.7rem] font-bold text-white/70 leading-relaxed mb-5">
-              O Tarflow analisa suas listas de tarefas de forma integrada aos seus gastos e renda para alertar sobre conflitos, recomendar prioridades e recalibrar prazos de forma estratégica.
+              O Tarflow analisa suas listas de tarefas de forma integrada aos seus gastos para alertar sobre conflitos, recomendar prioridades e recalibrar prazos de forma estratégica.
             </p>
 
             {loadingAI && (
